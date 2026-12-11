@@ -2,7 +2,7 @@ import {
   backupVault, base64, changeRecord, createVault, openVault, read, restoreVault,
   seal, sealJson, unseal, unsealJson, verifyVault
 } from './vault.js';
-import { accept, button, download, el, kindOf, kinds, mediaType, mediaView, textView } from './view.js';
+import { accept, button, download, el, hasShareContent, kindOf, kinds, mediaType, mediaView, textView } from './view.js';
 
 const $ = id => document.getElementById(id);
 const maxFile = 64 * 1024 * 1024;
@@ -460,7 +460,8 @@ function shareHtml(share) {
   main.append(el('h1', share.title));
   for (const item of share.items) {
     const article = el('article');
-    article.append(el('h2', item.title), textView(item));
+    article.append(el('h2', item.title), textView(item, { linkify: true }));
+    if (!hasShareContent(item)) article.append(el('p', 'タイトルのみが共有されています。'));
     for (const file of item.files) {
       const url = 'data:' + file.mime + ';base64,' + file.data;
       const media = mediaView(file, url);
@@ -477,24 +478,37 @@ function shareHtml(share) {
 function shareEditor(title, items) {
   const form = el('form', null, 'stacked');
   const name = input('共有ページのタイトル', title, { required: true, limit: 160 });
-  const notes = check('メモを含める', 'notes');
+  const fileCount = items.reduce((sum, item) => sum + item.files.length, 0);
+  const notes = check('メモを含める（WebサイトのURLなど）', 'notes');
   const tags = check('タグを含める', 'tags');
   const fields = check('自由項目を含める', 'fields');
-  const files = check('添付ファイルを含める', 'files');
-  files.control.disabled = !items.some(item => item.files.length);
+  const files = check('添付ファイルを含める（' + fileCount + '件）', 'files');
+  notes.control.disabled = !items.some(item => item.notes);
+  tags.control.disabled = !items.some(item => item.tags.length);
+  fields.control.disabled = !items.some(item => item.fields.length);
+  files.control.disabled = !fileCount;
+  const options = [notes, tags, fields, files].filter(option => !option.control.disabled);
+  const titleOnly = check('タイトルのみで共有する', 'title-only');
+  const scope = el('p', options.length ? '共有する内容を選んでください。' : 'この登録データにメモや添付がないため、タイトルのみ共有できます。', 'hint');
   const result = el('div', null, 'stacked share-result');
   const actions = el('div', null, 'actions');
   const linkButton = submitButton('共有リンクを作成');
   const htmlButton = submitButton('HTMLファイルを保存');
   actions.append(linkButton, htmlButton);
-  form.append(el('p', items.length + ' 件のタイトルが共有ページに表示されます。添付なども共有する場合は、該当する項目にチェックを入れてください。', 'hint'),
-    name.label, notes.label, tags.label, fields.label, files.label,
+  form.append(name.label, scope, ...options.map(option => option.label));
+  if (options.length) form.append(titleOnly.label);
+  form.append(
     el('p', 'リンクやHTMLを受け取った人は内容を閲覧・保存できます。作成後の取り消しはできません。リンクに収まらない添付はHTMLで共有できます。', 'hint'),
     actions, result);
   form.addEventListener('input', event => {
     if (event.target === name.control || event.target.type === 'checkbox') {
       result.replaceChildren();
       $('modalNotice').hidden = true;
+    }
+    if (event.target === titleOnly.control && titleOnly.control.checked) {
+      options.forEach(option => { option.control.checked = false; });
+    } else if (event.target.type === 'checkbox' && event.target.checked) {
+      titleOnly.control.checked = false;
     }
   });
   form.addEventListener('submit', event => {
@@ -507,6 +521,9 @@ function shareEditor(title, items) {
         tags: tags.control.checked ? item.tags : [], fields: fields.control.checked ? item.fields : [],
         files: files.control.checked ? item.files : []
       }));
+      if (options.length && !titleOnly.control.checked && !selected.some(hasShareContent)) {
+        throw new Error('共有する内容にチェックを入れてください。タイトルだけでよければ「タイトルのみで共有する」を選べます。');
+      }
       const dataSize = selected.flatMap(item => item.files).reduce((sum, file) => sum + file.size, 0);
       if (!saveHtml && dataSize > 23000) throw new Error('添付が共有リンクに収まりません。HTMLファイルを保存してください。');
       if (dataSize > maxShareFiles) throw new Error('共有HTMLの添付は合計64 MBまでです。件数を分けて共有してください。');

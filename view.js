@@ -78,17 +78,44 @@ export function mediaView(file, url) {
   return root;
 }
 
-export function textView(item) {
+export function hasShareContent(item) {
+  return Boolean(item.notes || item.tags.length || item.fields.length || item.files.length);
+}
+
+function appendLinkedText(element, text) {
+  let offset = 0;
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"'、。，；！？「」【】（）]+/gi)) {
+    const value = match[0].replace(/[.,!?;]+$/, '');
+    let url;
+    try { url = new URL(value); } catch { continue; }
+    if (!['https:', 'http:'].includes(url.protocol)) continue;
+    const link = el('a', value);
+    link.href = url.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    element.append(text.slice(offset, match.index), link);
+    offset = match.index + value.length;
+  }
+  element.append(text.slice(offset));
+}
+
+export function textView(item, { linkify = false } = {}) {
+  function renderText(tag, value) {
+    const element = el(tag);
+    if (linkify) appendLinkedText(element, value);
+    else element.textContent = value;
+    return element;
+  }
   const fragment = document.createDocumentFragment();
   if (item.tags.length) {
     const pills = el('div', null, 'pills');
     pills.append(...item.tags.map(tag => el('span', tag, 'pill')));
     fragment.append(pills);
   }
-  if (item.notes) fragment.append(el('p', item.notes));
+  if (item.notes) fragment.append(renderText('p', item.notes));
   if (item.fields.length) {
     const fields = el('dl');
-    for (const field of item.fields) fields.append(el('dt', field.name), el('dd', field.value));
+    for (const field of item.fields) fields.append(el('dt', field.name), renderText('dd', field.value));
     fragment.append(fields);
   }
   return fragment;
