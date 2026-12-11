@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; frame-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>イロハミント Box</title>
+<link rel="icon" href="./mint.svg">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<div id="shell">
+  <aside class="sidebar" aria-label="ナビゲーション">
+    <div class="brand"><img src="./mint.svg" alt="" width="42" height="42"><div><strong>イロハミント<span> Box</span></strong><small>PRIVATE LIBRARY</small></div></div>
+    <nav id="nav" hidden>
+      <div class="nav-label">ライブラリ</div>
+      <div id="types"></div>
+      <div class="nav-label collection-label">コレクション <button id="addCollection" class="icon-button" title="コレクションを追加" aria-label="コレクションを追加">＋</button></div>
+      <div id="collections"></div>
+    </nav>
+    <div class="side-bottom"><div class="local-status"><span></span>端末内に暗号化保存</div><button id="settings" class="ghost" hidden>バックアップ・設定</button></div>
+  </aside>
+  <main>
+    <header class="top"><span id="crumb">個人用ライブラリ</span><button id="lock" class="button minor" hidden>ロック</button></header>
+    <section id="gate" class="gate">
+      <div class="gate-copy"><img src="./mint.svg" alt="" width="58" height="58"><h1>イロハミント Box</h1><p>写真や資料、日々のメモを<br>ひとつのプライベートな場所へ。</p></div>
+      <form id="unlockForm" class="gate-form" hidden>
+        <h2 id="gateTitle"></h2>
+        <p id="gateHelp"></p>
+        <label>パスフレーズ<input id="password" type="password" required></label>
+        <label id="repeatLabel" hidden>パスフレーズ（確認）<input id="repeat" type="password" autocomplete="new-password"></label>
+        <button class="button primary" id="unlockButton"></button>
+        <button class="button minor" type="button" id="restoreGate" hidden>バックアップから復元</button>
+      </form>
+    </section>
+    <section id="workspace" hidden>
+      <div class="intro">
+        <div><h1 id="viewTitle">マイライブラリ</h1><p id="viewSubtitle">ファイルと記録をまとめて管理</p></div>
+        <button class="button primary" id="addItem">＋ 新しく登録</button>
+      </div>
+      <div id="stats" class="stats"></div>
+      <section class="library">
+        <div class="library-heading"><div><h2 id="listTitle">登録データ</h2><p id="resultCount"></p></div><div class="actions" id="collectionActions" hidden><button class="button minor" id="editCollection">コレクションを編集</button><button class="button minor" id="shareCollection">共有ページを作成</button></div></div>
+        <div class="filters">
+          <label class="search"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="タイトル・タグ・登録項目を検索" aria-label="登録データを検索"></label>
+          <select id="tagFilter" aria-label="タグで絞り込み"></select>
+          <select id="sort" aria-label="並び順"><option value="new">新しい順</option><option value="old">古い順</option><option value="name">名前順</option><option value="size">容量順</option></select>
+        </div>
+        <div id="results" class="cards"></div>
+        <div id="empty" class="empty" hidden><div class="folder-art" aria-hidden="true"><div class="folder-back"></div><div class="folder-paper"></div><div class="folder-front"></div></div><h3 id="emptyTitle"></h3><p id="emptyDescription"></p><button class="button minor" id="emptyAdd">最初のデータを登録</button></div>
+      </section>
+    </section>
+  </main>
+</div>
+
+<dialog id="modal" aria-labelledby="modalTitle"><div class="dialog-header"><h2 id="modalTitle"></h2><button class="icon-button" id="closeModal" aria-label="閉じる">×</button></div><div id="modalContent"></div></dialog>
+<input id="restoreFile" type="file" accept=".imbox,application/octet-stream" hidden>
+<div id="notice" class="notice" role="status" hidden></div>
+</body>
+</html>
