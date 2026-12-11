@@ -97,5 +97,9 @@ dt{font-weight:750}dd{margin:0;white-space:pre-wrap}
 @media(max-width:350px){.stat-icon{display:none}.intro .button{padding-inline:8px}}
 .share-result{display:grid;gap:7px}
 .share-result:empty{display:none}
+.share-result:not(:empty){margin-top:4px;padding:11px;border:1px solid #a9d5bd;border-radius:11px;background:#edf8f1}
+.share-result h3{font-size:1rem}
 .share-result .button{width:max-content;max-width:100%}
+.modal-notice{margin-top:12px;border-radius:9px;padding:9px 11px;background:var(--mint);font-size:.88rem}
+.modal-notice.error{background:#f8eae7;color:#893c32}
 .gate-form :is(input,textarea),.filters :is(input,select),form.stacked :is(input:not([type=checkbox]),textarea){font-size:1rem}

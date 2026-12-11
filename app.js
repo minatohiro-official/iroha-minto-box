@@ -17,12 +17,15 @@ let idleTimer;
 
 function notice(message, error = false) {
   clearTimeout(noticeTimer);
-  const box = $('notice');
+  const box = $('modal').open ? $('modalNotice') : $('notice');
+  $('notice').hidden = true;
+  $('modalNotice').hidden = true;
   box.hidden = false;
   box.classList.toggle('error', error);
   box.setAttribute('role', error ? 'alert' : 'status');
   box.textContent = message;
-  noticeTimer = setTimeout(() => { box.hidden = true; }, 6500);
+  if ($('modal').open) box.scrollIntoView({ block: 'nearest' });
+  if (box.id === 'notice') noticeTimer = setTimeout(() => { box.hidden = true; }, 6500);
 }
 
 function report(error) {
@@ -225,6 +228,8 @@ function itemCard(item) {
 function clearModal() {
   for (const url of modalUrls.splice(0)) URL.revokeObjectURL(url);
   $('modalContent').replaceChildren();
+  $('modalNotice').hidden = true;
+  $('modalNotice').textContent = '';
 }
 
 function closeDialog() {
@@ -372,7 +377,10 @@ async function fileBlob(key, file) {
 function itemDetail(item) {
   const detail = el('div', null, 'detail');
   const labels = state.collections.filter(collection => item.collections.includes(collection.id));
-  detail.append(el('p', dateFormat.format(item.created) + (labels.length ? ' · ' + labels.map(collection => collection.name).join('、') : ''), 'hint'), textView(item));
+  const actions = el('div', null, 'actions');
+  actions.append(button('共有リンク', () => shareEditor(item.title, [item]), 'primary'),
+    button('編集', () => itemEditor(item)), button('削除', () => removeRecord(item), 'danger'));
+  detail.append(actions, el('p', dateFormat.format(item.created) + (labels.length ? ' · ' + labels.map(collection => collection.name).join('、') : ''), 'hint'), textView(item));
   for (const file of item.files) {
     const placeholder = el('figure', null, 'media');
     placeholder.append(el('figcaption', file.name + ' · ' + formatSize(file.size)),
@@ -394,10 +402,6 @@ function itemDetail(item) {
       }));
     detail.append(placeholder);
   }
-  const actions = el('div', null, 'actions');
-  actions.append(button('編集', () => itemEditor(item)), button('共有ページを作成', () => shareEditor(item.title, [item])),
-    button('削除', () => removeRecord(item), 'danger'));
-  detail.append(actions);
   showDialog(item.title, detail);
 }
 
@@ -480,17 +484,24 @@ function shareEditor(title, items) {
   files.control.disabled = !items.some(item => item.files.length);
   const result = el('div', null, 'stacked share-result');
   const actions = el('div', null, 'actions');
-  const linkButton = submitButton('共有リンクを生成');
+  const linkButton = submitButton('共有リンクを作成');
   const htmlButton = submitButton('HTMLファイルを保存');
   actions.append(linkButton, htmlButton);
-  form.append(el('p', items.length + ' 件のタイトルを共有します。追加する内容を選んでください。', 'hint'),
+  form.append(el('p', items.length + ' 件のタイトルが共有ページに表示されます。添付なども共有する場合は、該当する項目にチェックを入れてください。', 'hint'),
     name.label, notes.label, tags.label, fields.label, files.label,
     el('p', 'リンクやHTMLを受け取った人は内容を閲覧・保存できます。作成後の取り消しはできません。リンクに収まらない添付はHTMLで共有できます。', 'hint'),
     actions, result);
+  form.addEventListener('input', event => {
+    if (event.target === name.control || event.target.type === 'checkbox') {
+      result.replaceChildren();
+      $('modalNotice').hidden = true;
+    }
+  });
   form.addEventListener('submit', event => {
     const saveHtml = event.submitter === htmlButton;
     return guarded(event, async () => {
       result.replaceChildren();
+      $('modalNotice').hidden = true;
       const selected = items.map(item => ({
         title: item.title, notes: notes.control.checked ? item.notes : '',
         tags: tags.control.checked ? item.tags : [], fields: fields.control.checked ? item.fields : [],
@@ -520,23 +531,40 @@ function shareEditor(title, items) {
       url.hash = encoded;
       const output = input('共有URL', url.href);
       output.control.readOnly = true;
+      output.control.spellcheck = false;
       const copy = button('URLをコピー', async () => {
         try {
           await navigator.clipboard.writeText(url.href);
           notice('共有URLをコピーしました。');
         } catch {
-          output.control.select();
-          notice('選択したURLをコピーしてください。');
+          output.control.focus();
+          output.control.setSelectionRange(0, output.control.value.length);
+          notice('URLを選択しました。長押しして「コピー」を選べます。');
         }
       });
       const preview = el('a', '共有ページを確認', 'button minor');
       preview.href = url.href;
       preview.target = '_blank';
       preview.rel = 'noopener noreferrer';
-      result.append(output.label, copy, preview);
+      const shareActions = el('div', null, 'actions');
+      shareActions.append(copy, preview);
+      if (navigator.share) {
+        shareActions.append(button('送信先を選ぶ', async () => {
+          try {
+            await navigator.share({ url: url.href });
+          } catch (error) {
+            if (error.name !== 'AbortError') notice('送信先を開けませんでした。「URLをコピー」をお試しください。', true);
+          }
+        }));
+      }
+      const ready = el('h3', '共有リンクができました');
+      ready.tabIndex = -1;
+      result.append(ready, output.label, shareActions);
+      ready.focus({ preventScroll: true });
+      result.scrollIntoView({ block: 'nearest' });
     });
   });
-  showDialog('共有ページを作成', form);
+  showDialog('共有リンクを作成', form);
 }
 
 async function settingsDialog() {

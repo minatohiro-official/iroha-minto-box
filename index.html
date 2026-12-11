@@ -42,7 +42,7 @@
       </div>
       <div id="stats" class="stats"></div>
       <section class="library">
-        <div class="library-heading"><div><h2 id="listTitle">登録データ</h2><p id="resultCount"></p></div><div class="actions" id="collectionActions" hidden><button class="button minor" id="editCollection">コレクションを編集</button><button class="button minor" id="shareCollection">共有ページを作成</button></div></div>
+        <div class="library-heading"><div><h2 id="listTitle">登録データ</h2><p id="resultCount"></p></div><div class="actions" id="collectionActions" hidden><button class="button minor" id="editCollection">コレクションを編集</button><button class="button minor" id="shareCollection">共有リンク</button></div></div>
         <div class="filters">
           <label class="search"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="タイトル・タグ・登録項目を検索" aria-label="登録データを検索"></label>
           <select id="tagFilter" aria-label="タグで絞り込み"></select>
@@ -55,7 +55,7 @@
   </main>
 </div>
 
-<dialog id="modal" aria-labelledby="modalTitle"><div class="dialog-header"><h2 id="modalTitle"></h2><button class="icon-button" id="closeModal" aria-label="閉じる">×</button></div><div id="modalContent"></div></dialog>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="dialog-header"><h2 id="modalTitle"></h2><button class="icon-button" id="closeModal" aria-label="閉じる">×</button></div><div id="modalContent"></div><div id="modalNotice" class="modal-notice" role="status" hidden></div></dialog>
 <input id="restoreFile" type="file" accept=".imbox,application/octet-stream" hidden>
 <div id="notice" class="notice" role="status" hidden></div>
 </body>
