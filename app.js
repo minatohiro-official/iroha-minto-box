@@ -6,7 +6,7 @@ import { accept, button, download, el, hasShareContent, kindOf, kinds, mediaType
 
 const $ = id => document.getElementById(id);
 const maxFile = 64 * 1024 * 1024;
-const maxShareFiles = 64 * 1024 * 1024;
+const maxShareLength = 32000;
 const idleMs = 10 * 60 * 1000;
 const dateFormat = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'medium' });
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('iroha-box:' + location.pathname.replace(/index\.html$/, '')) : null;
@@ -443,144 +443,171 @@ function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-function shareHtml(share) {
-  const out = document.implementation.createHTMLDocument(share.title);
-  out.documentElement.lang = 'ja';
-  const meta = el('meta');
-  meta.setAttribute('charset', 'utf-8');
-  const viewport = el('meta');
-  viewport.name = 'viewport';
-  viewport.content = 'width=device-width, initial-scale=1';
-  const policy = el('meta');
-  policy.httpEquiv = 'Content-Security-Policy';
-  policy.content = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; frame-src data:; base-uri 'none'; form-action 'none'";
-  const style = el('style', 'body{font:16px/1.6 system-ui,sans-serif;background:#f3faf6;color:#16342a;margin:0;padding:20px}main{max-width:800px;margin:auto}article{background:#fff;border:1px solid #d9e8df;border-radius:14px;padding:16px;margin:12px 0;overflow-wrap:anywhere}h1,h2{line-height:1.3}figure{margin:12px 0}img,video,iframe,audio{display:block;max-width:100%;margin:6px 0}iframe{width:100%;height:420px;border:0}a{color:#216a50;margin-right:12px}dt{font-weight:bold}dd{margin:0 0 6px}p,dd{white-space:pre-wrap}.pill{display:inline-block;background:#e1f5e9;border-radius:5px;padding:2px 6px;margin:2px}');
-  out.head.prepend(meta, viewport, policy, style);
-  const main = el('main');
-  main.append(el('h1', share.title));
-  for (const item of share.items) {
-    const article = el('article');
-    article.append(el('h2', item.title), textView(item, { linkify: true }));
-    if (!hasShareContent(item)) article.append(el('p', 'タイトルのみが共有されています。'));
-    for (const file of item.files) {
-      const url = 'data:' + file.mime + ';base64,' + file.data;
-      const media = mediaView(file, url);
-      const open = media.querySelector('a[target]');
-      open?.remove();
-      article.append(media);
+async function resizeSharePhoto(blob, maxBytes) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      throw new Error('このブラウザで写真を読み込めません。JPEGやPNGの写真を選んでください。');
     }
-    main.append(article);
+    const canvas = el('canvas');
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('このブラウザで写真を縮小できませんでした。');
+    const longest = Math.max(image.naturalWidth, image.naturalHeight);
+    const sizes = [[1440, 0.8], [1024, 0.76], [768, 0.7], [576, 0.66],
+      [432, 0.62], [320, 0.58], [256, 0.53], [192, 0.45]];
+    for (const [length, quality] of sizes) {
+      const scale = Math.min(1, length / longest);
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const output = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (output?.size <= maxBytes) return output;
+    }
+    throw new Error('写真が共有URLに収まりません。長いメモなどを外してもう一度お試しください。');
+  } finally {
+    URL.revokeObjectURL(url);
   }
-  out.body.append(main);
-  return new Blob(['<!doctype html>', out.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
 }
 
 function shareEditor(title, items) {
   const form = el('form', null, 'stacked');
   const name = input('共有ページのタイトル', title, { required: true, limit: 160 });
-  const fileCount = items.reduce((sum, item) => sum + item.files.length, 0);
-  const notes = check('メモを含める（WebサイトのURLなど）', 'notes');
-  const tags = check('タグを含める', 'tags');
-  const fields = check('自由項目を含める', 'fields');
-  const files = check('添付ファイルを含める（' + fileCount + '件）', 'files');
-  notes.control.disabled = !items.some(item => item.notes);
-  tags.control.disabled = !items.some(item => item.tags.length);
-  fields.control.disabled = !items.some(item => item.fields.length);
-  files.control.disabled = !fileCount;
-  const options = [notes, tags, fields, files].filter(option => !option.control.disabled);
+  const attachments = items.flatMap(item => item.files.map(file => ({ item, file })));
+  const attachment = el('select');
+  attachment.append(new Option('添付を共有しない', ''));
+  for (const { item, file } of attachments) {
+    const label = items.length > 1 ? item.title + ' ／ ' + file.name : file.name;
+    attachment.append(new Option(label + '（' + formatSize(file.size) + '）', file.id));
+  }
+  const attachmentLabel = el('label', '共有する添付（1件）');
+  attachmentLabel.append(attachment);
+  const options = [
+    [check('メモを含める（WebサイトのURLなど）', 'notes'), item => item.notes],
+    [check('タグを含める', 'tags'), item => item.tags.length],
+    [check('自由項目を含める', 'fields'), item => item.fields.length]
+  ];
+  const [notes, tags, fields] = options.map(([option]) => option);
   const titleOnly = check('タイトルのみで共有する', 'title-only');
-  const scope = el('p', options.length ? '共有する内容を選んでください。' : 'この登録データにメモや添付がないため、タイトルのみ共有できます。', 'hint');
+  const scope = el('p', '写真は1枚ずつ共有できます。URLには縮小した写真が入り、元の写真はボックスに保存されます。', 'hint');
   const result = el('div', null, 'stacked share-result');
-  const actions = el('div', null, 'actions');
   const linkButton = submitButton('共有リンクを作成');
-  const htmlButton = submitButton('HTMLファイルを保存');
-  actions.append(linkButton, htmlButton);
-  form.append(name.label, scope, ...options.map(option => option.label));
-  if (options.length) form.append(titleOnly.label);
-  form.append(
-    el('p', 'リンクやHTMLを受け取った人は内容を閲覧・保存できます。作成後の取り消しはできません。リンクに収まらない添付はHTMLで共有できます。', 'hint'),
-    actions, result);
+
+  function selection() {
+    return attachments.find(entry => entry.file.id === attachment.value);
+  }
+
+  function updateOptions() {
+    const selected = selection();
+    const source = selected ? [selected.item] : items;
+    for (const [option, available] of options) {
+      option.control.disabled = !source.some(available);
+      option.label.hidden = option.control.disabled;
+      if (option.control.disabled) option.control.checked = false;
+    }
+    titleOnly.label.hidden = Boolean(selected) || (!attachments.length && options.every(([option]) => option.control.disabled));
+    titleOnly.control.disabled = titleOnly.label.hidden;
+    if (titleOnly.label.hidden) titleOnly.control.checked = false;
+  }
+
+  form.append(name.label);
+  if (attachments.length) form.append(attachmentLabel, scope);
+  form.append(...options.map(([option]) => option.label), titleOnly.label,
+    el('p', 'リンクを受け取った人は内容を閲覧・保存できます。作成後の取り消しはできません。', 'hint'),
+    linkButton, result);
+  updateOptions();
   form.addEventListener('input', event => {
-    if (event.target === name.control || event.target.type === 'checkbox') {
+    if (event.target === name.control || event.target === attachment || event.target.type === 'checkbox') {
       result.replaceChildren();
       $('modalNotice').hidden = true;
     }
     if (event.target === titleOnly.control && titleOnly.control.checked) {
-      options.forEach(option => { option.control.checked = false; });
-    } else if (event.target.type === 'checkbox' && event.target.checked) {
+      attachment.value = '';
+      for (const [option] of options) option.control.checked = false;
+    } else if (event.target === attachment || (event.target.type === 'checkbox' && event.target.checked)) {
       titleOnly.control.checked = false;
     }
+    updateOptions();
   });
-  form.addEventListener('submit', event => {
-    const saveHtml = event.submitter === htmlButton;
-    return guarded(event, async () => {
-      result.replaceChildren();
-      $('modalNotice').hidden = true;
-      const selected = items.map(item => ({
-        title: item.title, notes: notes.control.checked ? item.notes : '',
-        tags: tags.control.checked ? item.tags : [], fields: fields.control.checked ? item.fields : [],
-        files: files.control.checked ? item.files : []
-      }));
-      if (options.length && !titleOnly.control.checked && !selected.some(hasShareContent)) {
-        throw new Error('共有する内容にチェックを入れてください。タイトルだけでよければ「タイトルのみで共有する」を選べます。');
+  form.addEventListener('submit', event => guarded(event, async () => {
+    result.replaceChildren();
+    $('modalNotice').hidden = true;
+    const selected = selection();
+    const source = selected ? [selected.item] : items;
+    const entries = source.map(item => ({
+      title: item.title, notes: notes.control.checked ? item.notes : '',
+      tags: tags.control.checked ? item.tags : [], fields: fields.control.checked ? item.fields : [],
+      files: []
+    }));
+    if (!selected && !titleOnly.label.hidden && !titleOnly.control.checked && !entries.some(hasShareContent)) {
+      throw new Error('共有する添付か項目を選んでください。');
+    }
+    const share = { version: 1, title: name.control.value.trim(), items: entries };
+    if (!share.title) throw new Error('共有ページのタイトルを入力してください。');
+    const encoder = new TextEncoder();
+    if (selected) {
+      const file = selected.file;
+      const isPhoto = kindOf(file.mime) === 'image';
+      const filename = isPhoto ? file.name.replace(/\.[^.]+$/, '') + '-共有.jpg' : file.name;
+      const descriptor = { name: filename, mime: isPhoto ? 'image/jpeg' : file.mime, data: '' };
+      entries[0].files.push(descriptor);
+      const remaining = Math.floor(maxShareLength / 4) * 3 - encoder.encode(JSON.stringify(share)).length;
+      const maxBytes = Math.floor(remaining / 4) * 3;
+      if (maxBytes < 1) throw new Error('共有内容が長すぎます。メモなどを外してください。');
+      if (!isPhoto && file.size > maxBytes) {
+        throw new Error('この添付は共有URLに収まりません。写真を1枚選ぶか、ファイルが公開されているURLをメモに入れてください。');
       }
-      const dataSize = selected.flatMap(item => item.files).reduce((sum, file) => sum + file.size, 0);
-      if (!saveHtml && dataSize > 23000) throw new Error('添付が共有リンクに収まりません。HTMLファイルを保存してください。');
-      if (dataSize > maxShareFiles) throw new Error('共有HTMLの添付は合計64 MBまでです。件数を分けて共有してください。');
-      for (const item of selected) {
-        const descriptors = item.files;
-        item.files = [];
-        for (const file of descriptors) {
-          const blob = await fileBlob(state.key, file);
-          item.files.push({ name: file.name, mime: file.mime, data: base64(await blob.arrayBuffer()) });
-        }
+      const original = await fileBlob(state.key, file);
+      const shared = isPhoto ? await resizeSharePhoto(original, maxBytes) : original;
+      descriptor.data = base64(await shared.arrayBuffer());
+    }
+    const encoded = base64(encoder.encode(JSON.stringify(share)));
+    if (encoded.length > maxShareLength) throw new Error('共有内容が長すぎます。メモなどを外してください。');
+    const url = new URL('./share.html', location.href);
+    url.hash = encoded;
+    const output = input('共有URL', url.href);
+    output.control.readOnly = true;
+    output.control.spellcheck = false;
+    const copy = button('URLをコピー', async () => {
+      try {
+        await navigator.clipboard.writeText(url.href);
+        notice('共有URLをコピーしました。');
+      } catch {
+        output.control.focus();
+        output.control.setSelectionRange(0, output.control.value.length);
+        notice('URLを選択しました。長押しして「コピー」を選べます。');
       }
-      const share = { version: 1, title: name.control.value.trim(), items: selected };
-      if (!share.title) throw new Error('共有ページのタイトルを入力してください。');
-      if (saveHtml) {
-        saveBlob(shareHtml(share), 'iroha-minto-share.html');
-        notice('共有ページのHTMLを作成しました。');
-        return;
-      }
-      const encoded = base64(new TextEncoder().encode(JSON.stringify(share)));
-      if (encoded.length > 32000) throw new Error('共有リンクが長すぎます。HTMLファイルを保存してください。');
-      const url = new URL('./share.html', location.href);
-      url.hash = encoded;
-      const output = input('共有URL', url.href);
-      output.control.readOnly = true;
-      output.control.spellcheck = false;
-      const copy = button('URLをコピー', async () => {
-        try {
-          await navigator.clipboard.writeText(url.href);
-          notice('共有URLをコピーしました。');
-        } catch {
-          output.control.focus();
-          output.control.setSelectionRange(0, output.control.value.length);
-          notice('URLを選択しました。長押しして「コピー」を選べます。');
-        }
-      });
-      const preview = el('a', '共有ページを確認', 'button minor');
-      preview.href = url.href;
-      preview.target = '_blank';
-      preview.rel = 'noopener noreferrer';
-      const shareActions = el('div', null, 'actions');
-      shareActions.append(copy, preview);
-      if (navigator.share) {
-        shareActions.append(button('送信先を選ぶ', async () => {
-          try {
-            await navigator.share({ url: url.href });
-          } catch (error) {
-            if (error.name !== 'AbortError') notice('送信先を開けませんでした。「URLをコピー」をお試しください。', true);
-          }
-        }));
-      }
-      const ready = el('h3', '共有リンクができました');
-      ready.tabIndex = -1;
-      result.append(ready, output.label, shareActions);
-      ready.focus({ preventScroll: true });
-      result.scrollIntoView({ block: 'nearest' });
     });
-  });
+    const preview = el('a', '共有ページを確認', 'button minor');
+    preview.href = url.href;
+    preview.target = '_blank';
+    preview.rel = 'noopener noreferrer';
+    const shareActions = el('div', null, 'actions');
+    shareActions.append(copy, preview);
+    if (navigator.share) {
+      shareActions.append(button('送信先を選ぶ', async () => {
+        try {
+          await navigator.share({ url: url.href });
+        } catch (error) {
+          if (error.name !== 'AbortError') notice('送信先を開けませんでした。「URLをコピー」をお試しください。', true);
+        }
+      }));
+    }
+    const ready = el('h3', '共有リンクができました');
+    ready.tabIndex = -1;
+    result.append(ready);
+    if (selected && kindOf(selected.file.mime) === 'image') {
+      result.append(el('p', '縮小した写真を「共有ページを確認」で確認できます。', 'hint'));
+    }
+    result.append(output.label, shareActions);
+    ready.focus({ preventScroll: true });
+    result.scrollIntoView({ block: 'nearest' });
+  }));
   showDialog('共有リンクを作成', form);
 }
 
