@@ -30,3 +30,20 @@ GitHubにはアプリのソースだけを配置します。通常のGitで50 Mi
 - [追加機能の規約（Pagesを含む）](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)
 - [GitHubの大容量ファイル制限](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github)
 - [GitHub Pagesの制限](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)
+
+## 招待制の販売ベータ
+
+Node.js 24と永続化できるディスクで動作します。アプリを同じHTTPSオリジンで配信し、購入者の招待、写真1枚の共有、期限と停止を確認できる開発版です。決済やパスワード再発行は未接続です。個人のボックスは引き続きブラウザ内に保存され、端末をまたいで同期する場合は暗号化バックアップを利用します。
+
+```sh
+export BOX_ORIGIN=http://localhost:8787
+export BOX_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+node server.mjs invite user@example.com
+node server.mjs
+```
+
+同じ環境変数を使って招待を発行し、受け取った人は「招待コードを使う」から招待先メールアドレスとコードを入力します。コードは3日間・1回限りです。ブラウザでログイン後、このアカウント用のボックスを開きます。無料試用版の登録を引き継ぐ場合は、元の端末で暗号化バックアップを保存し、新しいボックスを作成する前に復元してください。
+
+共有を実行した写真1枚は最大1,600pxのJPEGに変換され、共有コピーをサーバーに暗号化保存します。有効期限は24時間・7日・30日から選べます。「写真の共有管理」から停止すると以後の取得が拒否されます。受け取った人がすでに保存したコピーは引き続き閲覧可能です。上限はアカウントあたり共有中の写真30件、共有コピーは1件2 MiBです。
+
+本番環境では `BOX_ORIGIN` にHTTPSの公開オリジン、`BOX_DATA_DIR` に永続ボリュームを設定し、HTTPSのリバースプロキシ経由で単一インスタンスを運用します。必要に応じて `PORT` と `BOX_HOST` を設定します。`BOX_SECRET` は32バイトの乱数を16進数にした値を秘密管理サービスに登録し、デプロイ時にも同じ値を維持します。永続ボリュームのバックアップと `BOX_SECRET` の保管が復元に必要です。プロキシのアクセスログでは共有トークンが入るパスと認証ヘッダー・本文を除外してください。公開販売前に、決済、パスワード再発行、復元手順、負荷と運用を本番環境で検証します。

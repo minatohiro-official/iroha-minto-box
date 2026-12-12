@@ -17,9 +17,9 @@ export function fromBase64(value) {
   return Uint8Array.from(atob(value), character => character.charCodeAt(0));
 }
 
-export function openVault() {
+export function openVault(owner = '') {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('iroha-minto-box-v1:' + location.pathname.replace(/index\.html$/, '').replace(/\/?$/, '/'), version);
+    const request = indexedDB.open('iroha-minto-box-v1:' + location.pathname.replace(/index\.html$/, '').replace(/\/?$/, '/') + owner, version);
     request.onupgradeneeded = () => {
       for (const name of stores) request.result.createObjectStore(name, { keyPath: 'id' });
     };

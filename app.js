@@ -1,3 +1,4 @@
+import { commercial, cloudRequest } from './commercial.js';
 import {
   backupVault, base64, changeRecord, createVault, openVault, read, restoreVault,
   seal, sealJson, unseal, unsealJson, verifyVault
@@ -9,7 +10,8 @@ const maxFile = 64 * 1024 * 1024;
 const maxShareLength = 32000;
 const idleMs = 10 * 60 * 1000;
 const dateFormat = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'medium' });
-const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('iroha-box:' + location.pathname.replace(/index\.html$/, '')) : null;
+let owner = null;
+let channel = null;
 const state = { db: null, key: null, config: null, items: [], collections: [], view: 'all', busy: false, renderVersion: 0 };
 const modalUrls = [];
 let noticeTimer;
@@ -443,7 +445,7 @@ function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-async function resizeSharePhoto(blob, maxBytes) {
+async function resizeSharePhoto(blob, maxBytes, qualitySteps) {
   const url = URL.createObjectURL(blob);
   try {
     const image = new Image();
@@ -457,7 +459,7 @@ async function resizeSharePhoto(blob, maxBytes) {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('このブラウザで写真を縮小できませんでした。');
     const longest = Math.max(image.naturalWidth, image.naturalHeight);
-    const sizes = [[1440, 0.8], [1024, 0.76], [768, 0.7], [576, 0.66],
+    const sizes = qualitySteps || [[1440, 0.8], [1024, 0.76], [768, 0.7], [576, 0.66],
       [432, 0.62], [320, 0.58], [256, 0.53], [192, 0.45]];
     for (const [length, quality] of sizes) {
       const scale = Math.min(1, length / longest);
@@ -476,6 +478,7 @@ async function resizeSharePhoto(blob, maxBytes) {
 }
 
 function shareEditor(title, items) {
+  if (commercial) return publishPhoto(title, items);
   const form = el('form', null, 'stacked');
   const name = input('共有ページのタイトル', title, { required: true, limit: 160 });
   const attachments = items.flatMap(item => item.files.map(file => ({ item, file })));
@@ -619,6 +622,16 @@ async function settingsDialog() {
       saveBlob(backup, 'iroha-minto-box-' + new Date().toISOString().slice(0, 10) + '.imbox');
       notice('暗号化バックアップを作成しました。');
     })));
+  if (commercial) {
+    content.prepend(
+      el('p', owner.email, 'hint'),
+      button('写真の共有管理', event => guarded(event, manageShares)),
+      button('ログアウト', event => guarded(event, async () => {
+        await cloudRequest('logout', { method: 'POST', owner });
+        location.reload();
+      }))
+    );
+  }
   const capacity = el('p', 'ファイル合計 ' + formatSize(state.items.reduce((sum, item) => sum + itemSize(item), 0)), 'hint');
   content.append(capacity);
   showDialog('バックアップ・設定', content);
@@ -691,14 +704,151 @@ $('sort').addEventListener('change', render);
 $('tagFilter').addEventListener('change', render);
 document.addEventListener('pointerdown', restartIdle);
 document.addEventListener('keydown', restartIdle);
-channel?.addEventListener('message', () => { if (state.key) refresh().catch(report); });
-
 try {
   if (!crypto.subtle) throw new Error('このアプリはHTTPSまたはlocalhostで開いてください。');
-  state.db = await openVault();
-  state.config = await read(state.db, 'settings', 'vault');
-  gate();
+  if (commercial) {
+    owner = await cloudRequest('session');
+  }
+  if (commercial && !owner) {
+    accountForm(false);
+  } else {
+    await startVault();
+  }
 } catch (error) {
   $('gate').append(el('p', 'ボックスを開けません。ブラウザの保存設定を確認し、再読み込みしてください。', 'share-error'));
   report(error);
+}
+
+async function startVault() {
+  if (typeof BroadcastChannel === 'function') {
+    channel = new BroadcastChannel('iroha-box:' + location.pathname.replace(/index\.html$/, '') + (owner?.id || ''));
+    channel.addEventListener('message', () => { if (state.key) refresh().catch(report); });
+  }
+  state.db = await openVault(owner?.id);
+  state.config = await read(state.db, 'settings', 'vault');
+  gate();
+}
+
+function accountForm(activation) {
+  $('accountForm')?.remove();
+  const form = el('form', null, 'gate-form');
+  form.id = 'accountForm';
+  const email = input('メールアドレス', '', { required: true, limit: 254 });
+  email.control.type = 'email';
+  email.control.autocomplete = 'username';
+  const password = input('アカウントのパスワード', '', { required: true, limit: 128 });
+  password.control.type = 'password';
+  password.control.autocomplete = activation ? 'new-password' : 'current-password';
+  password.control.minLength = 12;
+  const code = input('招待コード', '', { required: true, limit: 32 });
+  code.control.autocomplete = 'off';
+  form.append(el('h2', activation ? '招待コードで利用を開始' : 'アカウントにログイン'), email.label);
+  if (activation) form.append(code.label);
+  form.append(password.label, submitButton(activation ? '利用を開始' : 'ログイン'),
+    button(activation ? 'ログインに戻る' : '招待コードを使う', () => accountForm(!activation)));
+  form.addEventListener('submit', event => guarded(event, async () => {
+    await cloudRequest(activation ? 'activate' : 'login', {
+      method: 'POST', data: { email: email.control.value, password: password.control.value, code: code.control.value.trim() }
+    });
+    form.reset();
+    location.reload();
+  }));
+  $('gate').append(form);
+}
+
+function cloudShareActions(share) {
+  const actions = el('div', null, 'actions');
+  const open = el('a', '共有ページを開く', 'button minor');
+  open.href = share.url;
+  open.rel = 'noopener noreferrer';
+  open.target = '_blank';
+  const copy = button('URLをコピー', async () => {
+    try {
+      await navigator.clipboard.writeText(share.url);
+      notice('URLをコピーしました。');
+    } catch {
+      const field = actions.parentElement.querySelector('input');
+      field?.focus();
+      field?.select();
+      notice('共有URLをコピーしてください。');
+    }
+  });
+  actions.append(copy, open);
+  if (navigator.share) actions.append(button('送信先を選ぶ', async () => {
+    try {
+      await navigator.share({ url: share.url });
+    } catch (error) {
+      if (error.name !== 'AbortError') notice('送信先を開けませんでした。URLをコピーしてください。', true);
+    }
+  }));
+  return actions;
+}
+
+function cloudShareResult(share) {
+  const region = el('div', null, 'detail');
+  const url = input('共有URL', share.url);
+  url.control.readOnly = true;
+  url.control.spellcheck = false;
+  region.append(el('p', '期限 ' + new Date(share.expires).toLocaleString('ja-JP'), 'hint'), url.label, cloudShareActions(share));
+  return region;
+}
+
+async function manageShares() {
+  const rows = await cloudRequest('photos', { owner });
+  const content = el('div', null, 'detail');
+  if (!rows.length) content.append(el('p', '現在共有中の写真はありません。', 'hint'));
+  for (const share of rows) {
+    const entry = el('article', null, 'detail media');
+    entry.append(el('h3', share.title), cloudShareResult(share),
+      button('共有を停止する', () => confirmStop(share), 'danger'));
+    content.append(entry);
+  }
+  showDialog('写真の共有管理', content);
+}
+
+function confirmStop(share) {
+  const form = el('form', null, 'stacked');
+  form.append(el('p', 'このURLでの写真の表示を停止します。', 'hint'), formActions('共有を停止する', () => manageShares().catch(report)));
+  form.addEventListener('submit', event => guarded(event, async () => {
+    await cloudRequest('photos/' + share.id, { method: 'DELETE', owner });
+    await manageShares();
+    notice('写真の共有を停止しました。');
+  }));
+  showDialog(share.title, form);
+}
+
+function publishPhoto(title, items) {
+  const photos = items.flatMap(item => item.files.filter(file => kindOf(file.mime) === 'image'));
+  if (!photos.length) {
+    showDialog('写真を共有', el('p', '共有する写真を登録してください。', 'hint'));
+    return;
+  }
+  const form = el('form', null, 'stacked');
+  const heading = input('共有ページのタイトル', title, { required: true, limit: 160 });
+  const choose = el('label', '共有する写真');
+  const fileChoice = el('select');
+  fileChoice.required = true;
+  fileChoice.append(new Option('写真を選ぶ', ''), ...photos.map(file => new Option(file.name, file.id)));
+  if (photos.length === 1) fileChoice.value = photos[0].id;
+  choose.append(fileChoice);
+  const expiry = el('label', '有効期限');
+  const days = el('select');
+  days.append(new Option('24時間', '1'), new Option('7日間', '7', true, true), new Option('30日間', '30'));
+  expiry.append(days);
+  form.append(heading.label, choose, expiry,
+    el('p', '選んだ1枚を共有用JPEGに変換してサーバーに保存します。リンクを知っている人は期限まで閲覧できます。', 'hint'),
+    submitButton('写真をアップロードしてURLを作成'));
+  form.addEventListener('submit', event => guarded(event, async () => {
+    const file = photos.find(entry => entry.id === fileChoice.value);
+    if (!file) throw new Error('共有する写真を選んでください。');
+    const image = await resizeSharePhoto(await fileBlob(state.key, file), 2 * 1024 * 1024,
+      [[1600, 0.88], [1600, 0.76], [1280, 0.76], [1024, 0.7]]);
+    const share = await cloudRequest('photos?days=' + days.value, {
+      method: 'POST', owner, image, title: heading.control.value.trim()
+    });
+    const content = cloudShareResult(share);
+    content.append(button('共有管理を開く', event => guarded(event, manageShares)));
+    showDialog('共有リンクができました', content);
+  }));
+  showDialog('写真を共有', form);
 }
