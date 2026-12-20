@@ -1,5 +1,5 @@
 import {
-  backupVault, base64, changeRecord, createVault, openVault, read, restoreVault,
+  backupVault, base64, fromBase64, changeRecord, createVault, openVault, read, restoreVault,
   seal, sealJson, unseal, unsealJson, verifyVault
 } from './vault.js';
 import { accept, button, download, el, hasShareContent, kindOf, kinds, mediaType, mediaView, textView } from './view.js';
@@ -702,3 +702,54 @@ try {
   $('gate').append(el('p', 'ボックスを開けません。ブラウザの保存設定を確認し、再読み込みしてください。', 'share-error'));
   report(error);
 }
+// Private reception links are only stored locally, encrypted by this Box's own key.
+async function receptionDialog(edit=false) {
+  const key = state.key;
+  if (!key) return;
+  const storageKey='mint-reception-v1';
+  const wrap=el('form',null,'stacked');
+  let saved;
+  if (!edit) {
+    try {
+      const rec=JSON.parse(localStorage.getItem(storageKey));
+      if(rec) saved=await unsealJson(key,{id:storageKey,iv:fromBase64(rec.iv),data:fromBase64(rec.data)});
+    } catch { saved=null; }
+  }
+  if(key!==state.key)return;
+  if (saved) {
+    const open=el('a','受取箱を開く','button primary');
+    open.href=saved.inbox;
+    open.rel='noreferrer noopener';open.target='_blank';
+    wrap.append(el('p','届いた素材の保存と、受付の停止・再開ができます。受取用リンクは非公開です。','hint'),open);
+    if(saved.send)wrap.append(button('送信専用リンクをコピー',async()=>{
+      try{await navigator.clipboard.writeText(saved.send);notice('送信用のリンクだけをコピーしました。');}
+      catch{const out=input('送信専用リンク',saved.send);wrap.append(out.label);out.control.select();}
+    }));
+    wrap.append(button('専用リンクを設定し直す',()=>receptionDialog(true)));
+    wrap.append(button('この端末のリンク登録を解除',()=>{
+      localStorage.removeItem(storageKey);closeDialog();notice('この端末のリンク登録を解除しました。届いた素材は残ります。');
+    }));
+  } else {
+    const inbox=input('受取用リンク（本人専用）','',{required:true});
+    const send=input('送信専用リンク（任意）');
+    for(const field of [inbox,send]){field.control.type='password';field.control.autocomplete='off';}
+    wrap.append(el('p','発行済みの専用リンクを登録すると、このBOXから受取箱を開けます。リンクはこの端末に暗号化して保存され、バックアップには含まれません。','hint'),inbox.label,send.label,formActions('この端末に登録'));
+    wrap.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const owner=inbox.control.value.trim(),drop=send.control.value.trim();
+      const prefix='https://iroha-mint-pocket-7u2.baystars1899.chatgpt.site/#',guest=new URL('./delivery.html',location.href).href+'#';
+      const valid=(s,p)=>s.startsWith(p)&&/^[0-9a-f]{48}$/.test(s.slice(p.length));
+      if(!valid(owner,prefix)||drop&&(!valid(drop,guest)||drop.slice(-48)===owner.slice(-48)))return notice('受取用と送信用のリンクを確認してください。',true);
+      try{
+        const rec=await sealJson(key,storageKey,{inbox:owner,send:drop});
+        if(key!==state.key)return;
+        localStorage.setItem(storageKey,JSON.stringify({iv:base64(rec.iv),data:base64(rec.data)}));
+        await receptionDialog();
+      }catch{notice('保存できませんでした。ブラウザの保存設定を確認してください。',true);}
+    });
+  }
+  showDialog('素材の受け取り',wrap);
+}
+const receive = button('素材の受け取り',()=>receptionDialog());
+receive.className='nav-button';
+$('nav').append(receive);
