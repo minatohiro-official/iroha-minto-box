@@ -1,0 +1,75 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>ひなたの成長記録｜アルバム工房</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#253f32;background:radial-gradient(ellipse at 50% 38%,#fffef7,#e4eee5);font:14px system-ui,sans-serif;-webkit-tap-highlight-color:transparent}main{height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;min-height:480px;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overflow:hidden}button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation;padding:0;min-width:44px;height:44px}header,footer,nav{width:min(92vw,445px);display:flex;align-items:center;justify-content:space-between}header b{font:600 18px serif;letter-spacing:.13em}header button{font-size:13px}header small{color:#476552;font-size:11px;letter-spacing:.06em}svg{vertical-align:middle}#book{position:relative;width:min(92vw,445px,max(185px,calc((100dvh - 184px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .664)));aspect-ratio:2/3;flex:none;container-type:inline-size;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;cursor:grab;border-radius:4px 13px 13px 4px;box-shadow:1px 2px #bbae90,1px 4px #fff9eb,2px 6px #c1b699,2px 8px #47614d,0 16px 25px #192f2538;background:#fff9eb}
+.page,.paper,#shade,#flap{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
+.page{background:linear-gradient(93deg,#ebdfc6,#fffbf0 10%,#fffaf0 70%,#fcf2dd);text-align:center;color:#342f21;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
+.page:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#39270730,transparent 3%,#613f1814 5%,transparent 9%);box-shadow:inset 0 0 9px #70502b21;border-radius:inherit}
+.art{position:relative;overflow:hidden;margin:auto}.art i{position:absolute;background-size:100% 100%;display:block}
+h1{font-size:7.5cqw;letter-spacing:.09em;margin:10cqw 0 4cqw;color:#284632}h1:after{content:"";display:block;margin:4cqw auto 0;width:17cqw;height:1px;background:#c59b56}p{font-size:5.7cqw;letter-spacing:.06em;margin:3cqw 0;line-height:1.75}time{display:block;margin-top:6cqw;font-size:3.7cqw;letter-spacing:.18em}.pic{margin:7cqw auto 0;border-radius:1cqw;box-shadow:0 2px 4px #5d452014}.stars{color:#b68b42;font-size:4cqw;letter-spacing:.3em;margin-top:5cqw}.end{padding-top:11cqw}.end .art{border-radius:50%;margin-bottom:8cqw}.end p{font-size:5cqw;line-height:2.1}
+#shade{background:#372408;opacity:0}#flap{display:none;transform-origin:0 0;background:linear-gradient(110deg,#ede1c9,#fffbef);box-shadow:4px 0 16px #29201355}
+nav{margin-top:7px;justify-content:center;gap:8px}nav>button{border:1px solid #c4cfc1;border-radius:13px;background:#ffffff85;font-size:25px}button:disabled{opacity:.35;cursor:auto}#dots{display:flex;justify-content:center}#dots button{min-width:26px;width:7vw;max-width:34px}#dots button:before{content:"";display:block;width:8px;height:8px;border-radius:10px;background:#aebdb1;margin:auto}#dots [aria-current=true]:before{background:#234d3b;width:18px}footer{flex-direction:column;gap:6px}#action{background:#204c39;color:white;font-weight:600;border-radius:13px;width:90%;height:46px;letter-spacing:.09em}#hint{font-size:12px;color:#486153}button:focus-visible{outline:3px solid #ad7631}
+</style>
+<main><header><button id="home">表紙へ</button><b>成長アルバム</b><small>見本版</small></header>
+<div id="book" aria-label="ひなたの成長記録。左右にスワイプしてページを移動"><div id="base" class="page"></div><div id="shade"></div><div id="face" class="page"></div><div id="flap"></div></div>
+<nav><button id="prev" aria-label="前のページ">‹</button><div id="dots"></div><button id="next" aria-label="次のページ">›</button></nav>
+<footer><button id="action">絵本をひらく</button><div id="hint" aria-live="polite"></div></footer></main>
+<script>
+const $=s=>document.getElementById(s),book=$('book'),face=$('face'),base=$('base'),shade=$('shade'),flap=$('flap'),dots=$('dots');
+function art(src,x,y,w,h,size,cls=''){
+ const [W,H]=src==='story'?[1536,1024]:[1254,1254];
+ return '<div class="art '+cls+'" style="width:'+size+'%;aspect-ratio:'+w+'/'+h+'"><i style="background-image:url('+src+'.webp);width:'+W/w*100+'%;height:'+H/h*100+'%;left:'+(-x/w*100)+'%;top:'+(-y/h*100)+'%"></i></div>'
+}
+const stars='<div class="stars">✧ ✦ ✧</div>';
+function page(title,photo,date,caption){return '<h1>'+title+'</h1>'+photo+'<time>'+date+'</time><p>'+caption+'</p>'+stars}
+const pages=[art('story',13,110,480,720,100),
+page('生後２か月',art('album',698,688,232,194,84,'pic'),'2027.05.16','ぎゅっと握った、小さな手。'),
+page('はじめての笑い声',art('album',696,364,509,314,88,'pic'),'2027.05.18','名前を呼んだら、<br>声を出して笑ったね。'),
+page('海までおさんぽ',art('album',72,317,495,362,87,'pic'),'2027.05.25','波の音を聞きながら、<br>すやすや、お昼寝。'),
+'<div class="end">'+art('story',83,410,347,305,61)+'<h1>ひなたへ</h1><p>きみが笑うと、<br>みんなも笑う。<br>明日は何を見つけようか。</p>'+stars+'</div>'];
+let index=0,dir=0,p=0,drag=null,busy=false;
+const last=pages.length-1,reduce=matchMedia('(prefers-reduced-motion: reduce)');
+pages.forEach((_,i)=>{let b=document.createElement('button');b.ariaLabel=i?i+'ページ':'表紙';b.onclick=()=>jump(i);dots.append(b)});
+function show(i){
+ index=i;face.innerHTML=pages[i];base.innerHTML='';face.style.clipPath='none';flap.style.display='none';shade.style.opacity=0;
+ $('prev').disabled=$('home').disabled=i===0;$('next').disabled=i===last;
+ [...dots.children].forEach((b,k)=>b.setAttribute('aria-current',k===i));
+ $('action').textContent=i===0?'絵本をひらく':i===last?'もう一度読む':'次のページへ';
+ $('hint').textContent=(i?i+' / '+last+' ページ　·　':'')+(i===last?'右にスワイプで戻る':'左にスワイプでもめくれます');
+ dir=p=0
+}
+let target;
+function begin(i){target=i;dir=Math.sign(i-index);base.innerHTML=pages[i];flap.style.display='block'}
+function fold(v){
+ p=v;let q=dir>0?1-v:v, tilt=(dir>0?1:-1)*Math.sin(Math.PI*v)*.115;
+ let a=(q+tilt)*100,b=(q-tilt)*100;
+ face.style.clipPath=dir>0?'polygon(0 0,'+a+'% 0,'+b+'% 100%,0 100%)':'polygon('+a+'% 0,100% 0,100% 100%,'+b+'% 100%)';
+ shade.style.opacity=.24*(1-v);
+ let m=-2*tilt/1.5,c=(m*m-1)/(1+m*m),s=2*m/(1+m*m);
+ flap.style.clipPath=dir>0?'polygon('+a+'% 0,100% 0,100% 100%,'+b+'% 100%)':'polygon(0 0,'+a+'% 0,'+b+'% 100%,0 100%)';
+ flap.style.transform='translate('+a+'%,0) matrix('+[c,s,s,-c,0,0]+') translate('+(-a)+'%,0)';
+ flap.style.background='linear-gradient('+(dir>0?90:270)+'deg,#a89572 '+((dir>0?q:1-q)*100-9)+'%,#fffaeb '+((dir>0?q:1-q)*100+7)+'%,#ede4d0 99%)';
+ flap.style.opacity=Math.min(1,6*(1-v),10*v);
+}
+function finish(ok){
+ busy=true;let from=p,to=+ok,start=performance.now(),ms=reduce.matches?0:Math.max(145,515*Math.abs(to-from));
+ function frame(t){let u=ms?Math.min(1,Math.max(0,(t-start)/ms)):1;
+ if(u===1){show(ok?target:index);busy=false;return}
+ fold(from+(to-from)*(.5-.5*Math.cos(Math.PI*u)));requestAnimationFrame(frame)}
+ requestAnimationFrame(frame)
+}
+function jump(i){if(busy||drag||i<0||i>last||i===index)return;begin(i);finish(true)}
+$('action').onclick=()=>jump(index===last?0:index+1);
+$('prev').onclick=()=>jump(index-1);$('next').onclick=()=>jump(index+1);$('home').onclick=()=>jump(0);
+onkeydown=e=>{if(e.key==='ArrowRight')jump(index+1);if(e.key==='ArrowLeft')jump(index-1)};
+book.onpointerdown=e=>{if(busy||drag||!e.isPrimary||e.button!==0)return;
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,w:book.clientWidth};book.setPointerCapture(e.pointerId)};
+book.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;let dx=drag.x-e.clientX;
+ if(!dir){if(Math.abs(dx)<6||Math.abs(dx)<Math.abs(drag.y-e.clientY))return;let i=index+Math.sign(dx);if(i<0||i>last)return;begin(i)}
+ fold(Math.min(1,Math.max(0,dir*dx/drag.w)))};
+function release(e){
+ if(!drag||e.pointerId!==drag.id)return;let d=drag;drag=null;let dx=d.x-e.clientX,up=e.type==='pointerup';
+ if(dir)finish(up&&(p>.32||(dir*dx>30&&e.timeStamp-d.t<320)));
+ else if(up&&Math.abs(d.y-e.clientY)<15){if(Math.abs(dx)>30)jump(index+Math.sign(dx));else if(Math.abs(dx)<9)jump(index+(index&&e.clientX-book.getBoundingClientRect().left<d.w*.35?-1:1))}
+}
+book.onpointerup=book.onpointercancel=book.onlostpointercapture=release;show(0)
+</script></html>
