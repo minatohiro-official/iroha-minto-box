@@ -4,7 +4,7 @@ const script=document.currentScript,demo=!!script.dataset.demo,base=new URL('.',
 if(!demo&&!/^[a-f0-9]{48}$/.test(token))return
 const gh=location.hostname==='minatohiro-official.github.io'
 const api=(gh?'https://iroha-mint-pocket-7u2.baystars1899.chatgpt.site':'')+'/api/box?do=studio'
-const names=['ホーム','提案','要望','素材BOX','制作状況'],who={shii:'しぃちゃん',hiro:'ヒロさん'}
+const names=['ホーム','提案','要望','素材BOX','制作状況'],who={shii:'しぃちゃん',hiro:'湊音ヒロ'}
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const btn=(act,label,cls='compact')=>'<button type="button" class="'+cls+'" data-do="'+act+'">'+label+'</button>'
 const uid=()=>crypto.randomUUID()
@@ -106,7 +106,7 @@ function render(keep=false){
  let list=tab===4?all.filter(x=>!filter||x.status===filter):all.filter(x=>x.author===(tab===1?'hiro':'shii'))
  content='<h2>'+names[tab]+'</h2>'+(tab===mine?btn('new',icons[8]+create,'primary'):'')+(tab===4?'<div class="row wrap">'+['','相談中','制作中','素材待ち','保留','完了'].map(x=>btn('filter:'+x,x||'すべて','compact '+(filter===x?'soft':''))).join('')+'</div>':'')+(list.map(entry).join('')||'<div class="empty">該当する項目はありません。</div>')
  }
- mount.innerHTML='<section><main>'+(demo?'<div class="demo">お試し版・相手には届きません '+btn('switch',(role==='hiro'?'しぃちゃん':'ヒロさん')+'側へ')+'</div>':'')+'<header><div>'+(current||compose?btn('back',icons[5]+'戻る'):'<img alt="" src="'+base+'studio.svg"> 素材BOX')+'</div><small>'+who[role]+' 用 '+(demo?'':btn('refresh',icons[7]))+'</small></header><div id="err" class="warning" role="alert">'+esc(error)+'</div>'+content+'<nav>'+names.map((n,i)=>btn('tab:'+i,icons[i]+n+badge(i===1||i===2?count(i):0),i===tab?'on':'')).join('')+'</nav></main></section>'
+ mount.innerHTML='<section><main>'+(demo?'<div class="demo">お試し版・相手には届きません '+btn('switch',(role==='hiro'?'しぃちゃん':'湊音ヒロ')+'側へ')+'</div>':'')+'<header><div>'+(current||compose?btn('back',icons[5]+'戻る'):'<img alt="" src="'+base+'studio.svg"> 素材BOX')+'</div><small>'+who[role]+' 用 '+(demo?'':btn('refresh',icons[7]))+'</small></header><div id="err" class="warning" role="alert">'+esc(error)+'</div>'+content+'<nav>'+names.map((n,i)=>btn('tab:'+i,icons[i]+n+badge(i===1||i===2?count(i):0),i===tab?'on':'')).join('')+'</nav></main></section>'
  if(keep&&prev&&el('form'))el('form').replaceWith(prev)
 }
 root.addEventListener('click',async e=>{
